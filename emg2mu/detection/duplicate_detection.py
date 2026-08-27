@@ -138,15 +138,26 @@ def remove_duplicates(spike_train, source, sampling_frequency, min_firing_rate=4
     upper_bound_cond = np.where(firings < max_firing_rate * time_stamp[-1])[0]
     plausible_firings = np.intersect1d(lower_bound_cond, upper_bound_cond)
 
-    # Remove spikes that are too close together
+    # Remove spikes that are too close together. Recompute the spike indices
+    # after every removal so runs of 3+ close spikes are handled correctly.
     for k in plausible_firings:
-        spike_time_diff = np.diff(time_stamp[spike_train[:, k] == 1])
-        for t in range(len(spike_time_diff)):
-            if spike_time_diff[t] < min_firing_interval:
-                if source[t, k] < source[t + 1, k]:
-                    spike_train[t, k] = 0
-                else:
-                    spike_train[t + 1, k] = 0
+        while True:
+            spike_indices = np.flatnonzero(spike_train[:, k] == 1)
+            if len(spike_indices) < 2:
+                break
+
+            spike_time_diff = np.diff(time_stamp[spike_indices])
+            close_pairs = np.flatnonzero(spike_time_diff < min_firing_interval)
+            if len(close_pairs) == 0:
+                break
+
+            t = close_pairs[0]
+            current_idx = spike_indices[t]
+            next_idx = spike_indices[t + 1]
+            if source[current_idx, k] < source[next_idx, k]:
+                spike_train[current_idx, k] = 0
+            else:
+                spike_train[next_idx, k] = 0
 
     # Find duplicate sources
     duplicate_sources = []
